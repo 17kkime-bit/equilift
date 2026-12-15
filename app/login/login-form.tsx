@@ -12,6 +12,8 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [triedSubmit, setTriedSubmit] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const passwordType = showPassword ? "text" : "password";
   const mismatch = isSignup && confirm.length > 0 && confirm !== password;
   // Show the mismatch message once they've typed a full-length confirmation or pressed submit.
   const showMismatch = mismatch && (triedSubmit || confirm.length >= password.length);
@@ -57,7 +59,7 @@ export function LoginForm() {
           <input
             id="password"
             name="password"
-            type="password"
+            type={passwordType}
             autoComplete={isSignup ? "new-password" : "current-password"}
             minLength={isSignup ? 6 : undefined}
             required
@@ -72,7 +74,7 @@ export function LoginForm() {
             <input
               id="confirm"
               name="confirm"
-              type="password"
+              type={passwordType}
               autoComplete="new-password"
               required
               value={confirm}
@@ -89,6 +91,10 @@ export function LoginForm() {
             </p>
           </div>
         )}
+        <label className="checkbox">
+          <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />
+          Show password
+        </label>
         {error && (
           <p className="error" role="alert">
             {error}

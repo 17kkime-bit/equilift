@@ -6,6 +6,7 @@ import { todayISO } from "@/lib/dates";
 import { getProfile, profileTargets } from "@/lib/profile";
 import { MacroRings, sumTotals } from "../components/macro-rings";
 import { deleteFood } from "./actions";
+import { fillTheGap } from "@/lib/suggestions";
 import { FoodLogger, type RecentFood } from "./food-logger";
 
 export const metadata: Metadata = { title: "Food · Equilift" };
@@ -73,12 +74,15 @@ async function FoodContent() {
     if (recent.length >= 8) break;
   }
 
+  const eaten = sumTotals(todays);
+  const gap = profile ? fillTheGap(eaten, profileTargets(profile)) : null;
+
   return (
     <>
       <section className="card">
         <h2>Today</h2>
         {profile ? (
-          <MacroRings eaten={sumTotals(todays)} targets={profileTargets(profile)} />
+          <MacroRings eaten={eaten} targets={profileTargets(profile)} />
         ) : (
           <p className="muted" style={{ margin: 0 }}>
             <Link href="/goals">Set your goals</Link> to get daily calorie and macro targets.
@@ -86,7 +90,7 @@ async function FoodContent() {
         )}
       </section>
 
-      <FoodLogger recent={recent} />
+      <FoodLogger recent={recent} gap={gap} />
 
       <section className="card">
         <h2>Today’s log</h2>

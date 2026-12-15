@@ -347,3 +347,19 @@ html, body, .card, input, button { transition: background-color 0.2s, border-col
 [data-theme="dark"] .cardio-badge { color: #6cb8d6; }
 .cardio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
 .cardio-grid label { display: block; margin-bottom: 4px; }
+
+/* Food: fill-the-gap suggestions */
+.gap-box { margin-top: 14px; padding: 14px; border-radius: 12px; border: 1px solid var(--border); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.gap-group { margin-top: 12px; }
+.gap-group:first-of-type { margin-top: 6px; }
+.gap-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 0.92rem; }
+.gap-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dot); }
+.gap-protein { --dot: var(--protein, #5e6a71); }
+.gap-carbs { --dot: var(--carbs, #c98a0b); }
+.gap-fat { --dot: var(--fat, #2b7a9b); }
+.gap-options { display: grid; gap: 6px; }
+.gap-option {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; width: 100%;
+  border-left: 3px solid var(--dot); white-space: normal;
+}
+.gap-name { font-weight: 600; }

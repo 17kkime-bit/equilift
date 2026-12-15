@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { searchCommonFoods, type Serving } from "@/lib/common-foods";
 import type { FoodResult } from "@/lib/usda";
+import type { GapResult } from "@/lib/suggestions";
 import { addFood, searchFoods } from "./actions";
 
 export type RecentFood = { fdcId: number | null; name: string; grams: number; per100: FoodResult["per100"] };
@@ -25,7 +26,9 @@ function defaultMeal() {
 const fmt = (n: number) => Math.round(n);
 const GRAMS = "grams";
 
-export function FoodLogger({ recent }: { recent: RecentFood[] }) {
+const MACRO_LABEL = { protein: "Protein", carbs: "Carbs", fat: "Fat" } as const;
+
+export function FoodLogger({ recent, gap }: { recent: RecentFood[]; gap: GapResult | null }) {
   const [query, setQuery] = useState("");
   const [usda, setUsda] = useState<{ query: string; brands: boolean; results: FoodResult[] } | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
@@ -64,10 +67,10 @@ export function FoodLogger({ recent }: { recent: RecentFood[] }) {
     });
   }
 
-  function choose(food: Selected) {
+  function choose(food: Selected, preset?: { servingIndex: number; qty: number }) {
     setSelected(food);
-    setServingKey(food.servings.length ? "0" : GRAMS);
-    setAmount(food.servings.length ? "1" : "100");
+    setServingKey(preset ? String(preset.servingIndex) : food.servings.length ? "0" : GRAMS);
+    setAmount(preset ? String(preset.qty) : food.servings.length ? "1" : "100");
     setError("");
     setMessage("");
   }
@@ -190,6 +193,44 @@ export function FoodLogger({ recent }: { recent: RecentFood[] }) {
                   </button>
                 )}
               </div>
+            </div>
+          )}
+
+          {trimmed.length === 0 && gap && (gap.message || gap.gaps.length > 0) && (
+            <div className="gap-box">
+              <h3 style={{ marginTop: 0 }}>Fill the gap</h3>
+              {gap.message && <p className="muted" style={{ margin: 0 }}>{gap.message}</p>}
+              {gap.gaps.map((g) => (
+                <div key={g.macro} className={`gap-group gap-${g.macro}`}>
+                  <div className="gap-head">
+                    <span className="gap-dot" aria-hidden="true" />
+                    <strong>{MACRO_LABEL[g.macro]}</strong>
+                    <span className="muted"> · {g.remaining} g to go</span>
+                  </div>
+                  <div className="gap-options">
+                    {g.foods.map((sug) => {
+                      const serving = sug.food.servings[sug.servingIndex];
+                      return (
+                        <button
+                          key={sug.food.id}
+                          type="button"
+                          className="gap-option"
+                          onClick={() =>
+                            choose({ ...sug.food, fdcId: null, brand: null }, { servingIndex: sug.servingIndex, qty: sug.qty })
+                          }
+                        >
+                          <span className="gap-name">{sug.food.name}</span>
+                          <span className="meta">
+                            {sug.qty === 1 ? "" : `${sug.qty} × `}
+                            {serving.label} · +{fmt(sug.adds[g.macro])} g {g.macro} · {fmt(sug.adds.calories)} cal
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              {gap.gaps.length > 0 && <p className="hint" style={{ marginBottom: 0 }}>Tap one to adjust the amount, then add it.</p>}
             </div>
           )}
 

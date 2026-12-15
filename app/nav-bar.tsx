@@ -4,13 +4,15 @@ import { createClient } from "@/lib/supabase/server";
 import { logout } from "./login/actions";
 import { ThemeToggle } from "./theme-toggle";
 import { LogoMark } from "./components/logo";
+import { NavLinks } from "./nav-links";
 
 export function NavBar() {
   return (
     <nav className="nav">
       <div className="nav-inner">
         <Link href="/" className="nav-brand" aria-label="Equilift home">
-          Equilift <LogoMark size={20} />
+          <span className="nav-logo"><LogoMark size={18} /></span>
+          Equilift
         </Link>
         <Suspense fallback={<NavActions loggedIn={false} />}>
           <UserNav />
@@ -26,7 +28,12 @@ function NavActions({ loggedIn }: { loggedIn: boolean }) {
       <ThemeToggle />
       {loggedIn && (
         <form action={logout}>
-          <button type="submit">Log out</button>
+          <button type="submit" className="icon-button" aria-label="Log out" title="Log out">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4" />
+            </svg>
+            <span className="label">Log out</span>
+          </button>
         </form>
       )}
     </div>
@@ -42,16 +49,8 @@ async function UserNav() {
 
   return (
     <>
+      {user && <NavLinks />}
       <NavActions loggedIn={Boolean(user)} />
-      {user && (
-        <div className="nav-links">
-          <Link href="/">Today</Link>
-          <Link href="/workouts">Workouts</Link>
-          <Link href="/food">Food</Link>
-          <Link href="/meditate">Meditate</Link>
-          <Link href="/goals">Goals</Link>
-        </div>
-      )}
     </>
   );
 }

@@ -9,6 +9,19 @@ export function LoginForm() {
   const isSignup = mode === "signup";
   // Only show an error that belongs to the tab currently shown.
   const error = state.mode === mode ? state.error : undefined;
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [triedSubmit, setTriedSubmit] = useState(false);
+  const mismatch = isSignup && confirm.length > 0 && confirm !== password;
+  // Show the mismatch message once they've typed a full-length confirmation or pressed submit.
+  const showMismatch = mismatch && (triedSubmit || confirm.length >= password.length);
+
+  function checkBeforeSubmit(e: React.FormEvent<HTMLFormElement>) {
+    if (isSignup && password !== confirm) {
+      e.preventDefault();
+      setTriedSubmit(true);
+    }
+  }
 
   return (
     <section className="card">
@@ -33,7 +46,7 @@ export function LoginForm() {
         </button>
       </div>
 
-      <form action={formAction}>
+      <form action={formAction} onSubmit={checkBeforeSubmit}>
         <input type="hidden" name="mode" value={mode} />
         <div className="field">
           <label htmlFor="email">Email</label>
@@ -48,9 +61,34 @@ export function LoginForm() {
             autoComplete={isSignup ? "new-password" : "current-password"}
             minLength={isSignup ? 6 : undefined}
             required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
           />
           {isSignup && <p className="hint">At least 6 characters.</p>}
         </div>
+        {isSignup && (
+          <div className="field">
+            <label htmlFor="confirm">Confirm password</label>
+            <input
+              id="confirm"
+              name="confirm"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              aria-invalid={showMismatch}
+              aria-describedby="confirm-status"
+            />
+            <p id="confirm-status" className={showMismatch ? "error" : "hint"} role={showMismatch ? "alert" : undefined}>
+              {showMismatch
+                ? "Passwords don’t match."
+                : confirm.length > 0 && !mismatch
+                  ? "✓ Passwords match."
+                  : "Type the same password again."}
+            </p>
+          </div>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}

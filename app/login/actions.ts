@@ -16,6 +16,9 @@ export async function authenticate(_prev: AuthState, formData: FormData): Promis
   if (mode === "signup" && password.length < 6) {
     return { mode, error: "Password must be at least 6 characters." };
   }
+  if (mode === "signup" && password !== String(formData.get("confirm") ?? "")) {
+    return { mode, error: "Passwords don’t match." };
+  }
 
   const supabase = await createClient();
 

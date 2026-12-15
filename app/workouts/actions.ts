@@ -9,6 +9,8 @@ type Payload = {
   performed_on: string;
   notes: string;
   exercises: { exercise_id: string; sets: { reps: number; weight: number }[] }[];
+  /** When set, also save these exercises and numbers as a reusable workout with this name. */
+  template_name?: string;
 };
 
 export type SaveState = { error?: string };
@@ -52,7 +54,21 @@ export async function saveWorkout(_prev: SaveState, formData: FormData): Promise
     return { error: setError.message };
   }
 
-  redirect(`/workouts?saved=${workout.id}`);
+  let templateNote = "";
+  const templateName = payload.template_name?.trim().slice(0, 40);
+  if (templateName) {
+    // Group the saved sets by exercise, keeping the order they were logged in.
+    const exercises: { exercise_id: string; sets: { reps: number; weight: number }[] }[] = [];
+    for (const r of rows) {
+      let ex = exercises.find((e) => e.exercise_id === r.exercise_id);
+      if (!ex) exercises.push((ex = { exercise_id: r.exercise_id, sets: [] }));
+      ex.sets.push({ reps: r.reps, weight: r.weight_lb });
+    }
+    const err = await upsertTemplate(templateName, exercises);
+    templateNote = err ? `&template_error=1` : `&template=${encodeURIComponent(templateName)}`;
+  }
+
+  redirect(`/workouts?saved=${workout.id}${templateNote}`);
 }
 
 export async function addExercise(name: string, muscleGroup: string) {
@@ -76,5 +92,29 @@ export async function deleteWorkout(formData: FormData) {
   const id = String(formData.get("id"));
   const supabase = await createClient();
   await supabase.from("workouts").delete().eq("id", id);
+  refresh();
+}
+
+/** Saves a workout template, replacing one with the same name. Returns an error message or null. */
+async function upsertTemplate(
+  name: string,
+  exercises: { exercise_id: string; sets: { reps: number; weight: number }[] }[],
+): Promise<string | null> {
+  const supabase = await createClient();
+  const { data: existing } = await supabase.from("workout_templates").select("id, name");
+  const match = (existing ?? []).find((t) => t.name.toLowerCase() === name.toLowerCase());
+  const { error } = match
+    ? await supabase
+        .from("workout_templates")
+        .update({ name, exercises, updated_at: new Date().toISOString() })
+        .eq("id", match.id)
+    : await supabase.from("workout_templates").insert({ name, exercises });
+  return error ? error.message : null;
+}
+
+export async function deleteTemplate(formData: FormData) {
+  const id = String(formData.get("id"));
+  const supabase = await createClient();
+  await supabase.from("workout_templates").delete().eq("id", id);
   refresh();
 }

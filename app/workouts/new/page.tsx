@@ -2,26 +2,28 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { todayISO, formatDay } from "@/lib/dates";
-import { loadHistory, exerciseOrder } from "@/lib/workouts";
+import { loadHistory, loadTemplates, exerciseOrder } from "@/lib/workouts";
 import { WorkoutBuilder, type LastSession } from "./workout-builder";
 
 export const metadata: Metadata = { title: "Log workout · Equilift" };
 
-export default function NewWorkoutPage() {
+export default function NewWorkoutPage({ searchParams }: PageProps<"/workouts/new">) {
   return (
     <main>
       <h1>Log a workout</h1>
       <p className="subtitle">Add exercises and sets. Numbers from your last session fill in for you.</p>
       <Suspense fallback={<p className="hint">Loading exercises…</p>}>
-        <BuilderLoader />
+        <BuilderLoader searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function BuilderLoader() {
+async function BuilderLoader({ searchParams }: { searchParams: PageProps<"/workouts/new">["searchParams"] }) {
+  const params = await searchParams;
+  const startWith = typeof params.template === "string" ? params.template : undefined;
   const supabase = await createClient();
-  const history = await loadHistory(supabase);
+  const [history, templates] = await Promise.all([loadHistory(supabase), loadTemplates(supabase)]);
 
   // The most recent sets for each exercise, used to pre-fill the form.
   const last: Record<string, LastSession> = {};
@@ -34,5 +36,16 @@ async function BuilderLoader() {
     }
   }
 
-  return <WorkoutBuilder exercises={[...history.exercises.values()]} last={last} today={todayISO()} />;
+  return (
+    <WorkoutBuilder
+      // Next.js keeps this form alive between visits; a new key gives a fresh form whenever
+      // a different saved workout is chosen or a workout has been logged since.
+      key={`${startWith ?? "new"}-${history.workouts.length}-${templates[0]?.updated_at ?? ""}`}
+      exercises={[...history.exercises.values()]}
+      last={last}
+      today={todayISO()}
+      templates={templates}
+      startWith={startWith}
+    />
+  );
 }

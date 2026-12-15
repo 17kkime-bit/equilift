@@ -300,3 +300,5 @@ html, body, .card, input, button { transition: background-color 0.2s, border-col
   .stat strong { font-size: 1.1rem; }
   .ring-center { font-size: 0.8rem; }
 }
+
+.per-hand { display: block; font-size: 0.72rem; font-weight: 500; color: var(--accent); text-transform: none; letter-spacing: 0; }

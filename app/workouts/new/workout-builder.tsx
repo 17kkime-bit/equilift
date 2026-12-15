@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { epley } from "@/lib/fitness";
-import type { Exercise } from "@/lib/workouts";
+import { isDumbbell, type Exercise, type Template } from "@/lib/workouts";
 import { addExercise, saveWorkout } from "../actions";
 
 export type LastSession = { date: string; sets: { reps: number; weight: number }[] };
@@ -15,20 +15,48 @@ export function WorkoutBuilder({
   exercises: initialExercises,
   last,
   today,
+  templates,
+  startWith,
 }: {
   exercises: Exercise[];
   last: Record<string, LastSession>;
   today: string;
+  templates: Template[];
+  startWith?: string;
 }) {
   const [state, formAction, pending] = useActionState(saveWorkout, {});
   const [exercises, setExercises] = useState(initialExercises);
-  const [blocks, setBlocks] = useState<Block[]>([]);
+  const initial = templates.find((t) => t.id === startWith);
+  const [blocks, setBlocks] = useState<Block[]>(() => (initial ? templateBlocks(initial) : []));
+  // Which saved workout this session started from, and whether to save today's numbers back to it.
+  const [templateName, setTemplateName] = useState(initial?.name ?? "");
+  const [saveTemplate, setSaveTemplate] = useState(Boolean(initial));
+  const [loadedFrom, setLoadedFrom] = useState<string | null>(initial?.name ?? null);
   const [date, setDate] = useState(today);
   const [notes, setNotes] = useState("");
   const [picker, setPicker] = useState("");
   const [custom, setCustom] = useState({ open: false, name: "", group: "Other", error: "" });
 
   const byId = new Map(exercises.map((e) => [e.id, e]));
+
+  /** Turns a saved workout into editable blocks, skipping exercises that no longer exist. */
+  function templateBlocks(t: Template): Block[] {
+    const known = new Set(initialExercises.map((e) => e.id));
+    return t.exercises
+      .filter((ex) => known.has(ex.exercise_id) && ex.sets.length > 0)
+      .map((ex) => ({
+        exerciseId: ex.exercise_id,
+        sets: ex.sets.map((st) => ({ reps: String(st.reps), weight: String(st.weight) })),
+      }));
+  }
+
+  function startFrom(t: Template) {
+    if (blocks.length > 0 && !confirm(`Replace the exercises you've added with “${t.name}”?`)) return;
+    setBlocks(templateBlocks(t));
+    setTemplateName(t.name);
+    setSaveTemplate(true);
+    setLoadedFrom(t.name);
+  }
 
   function addBlock(exerciseId: string) {
     if (!exerciseId) return;
@@ -80,11 +108,38 @@ export function WorkoutBuilder({
     performed_on: date,
     notes,
     exercises: blocks.map((b) => ({ exercise_id: b.exerciseId, sets: b.sets })),
+    template_name: saveTemplate ? templateName.trim() : undefined,
   });
+  const updatingExisting =
+    saveTemplate && templates.some((t) => t.name.toLowerCase() === templateName.trim().toLowerCase());
 
   return (
     <form action={formAction}>
       <input type="hidden" name="payload" value={payload} />
+
+      {templates.length > 0 && (
+        <section className="card">
+          <h2>Start from a saved workout</h2>
+          <div className="chips">
+            {templates.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={loadedFrom === t.name ? "active" : ""}
+                onClick={() => startFrom(t)}
+              >
+                {t.name}
+                <span className="muted" style={{ fontWeight: 400 }}> · {t.exercises.length} exercises</span>
+              </button>
+            ))}
+          </div>
+          {loadedFrom && (
+            <p className="hint" style={{ marginBottom: 0 }}>
+              Loaded “{loadedFrom}” with your numbers from last time. Change only the weights or reps that are different today.
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="card">
         <div className="field">
@@ -96,6 +151,7 @@ export function WorkoutBuilder({
       {blocks.map((blk, bi) => {
         const ex = byId.get(blk.exerciseId);
         const prev = last[blk.exerciseId];
+        const perHand = isDumbbell(ex?.name);
         return (
           <section className="card" key={bi}>
             <div className="card-head">
@@ -107,11 +163,15 @@ export function WorkoutBuilder({
             {prev && (
               <p className="hint" style={{ marginTop: -6, marginBottom: 10 }}>
                 Last time ({prev.date}): {prev.sets.map((s) => `${s.reps}×${s.weight}`).join(", ")}
+                {perHand ? " (lb each dumbbell)" : ""}
               </p>
             )}
             <div className="set-row set-head">
               <span className="num">Set</span>
-              <span>Weight (lb)</span>
+              <span>
+                Weight (lb)
+                {perHand && <span className="per-hand"> each dumbbell</span>}
+              </span>
               <span>Reps</span>
               <span />
             </div>
@@ -123,7 +183,8 @@ export function WorkoutBuilder({
                   inputMode="decimal"
                   step="0.5"
                   min={0}
-                  aria-label={`Set ${si + 1} weight`}
+                  aria-label={`Set ${si + 1} weight${perHand ? ", for each dumbbell" : ""}`}
+                  placeholder={perHand ? "per hand" : undefined}
                   value={s.weight}
                   onChange={(e) => updateSet(bi, si, "weight", e.target.value)}
                 />
@@ -166,6 +227,7 @@ export function WorkoutBuilder({
                   {list.map((e) => (
                     <option key={e.id} value={e.id}>
                       {e.name}
+                      {isDumbbell(e.name) ? " (each dumbbell)" : ""}
                       {e.user_id ? " (custom)" : ""}
                     </option>
                   ))}
@@ -212,8 +274,36 @@ export function WorkoutBuilder({
         <textarea id="notes" rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
 
+      <section className="card">
+        <label className="checkbox" style={{ marginBottom: saveTemplate ? 10 : 0 }}>
+          <input type="checkbox" checked={saveTemplate} onChange={(e) => setSaveTemplate(e.target.checked)} />
+          {loadedFrom ? `Update “${loadedFrom}” with today's numbers` : "Save this as a reusable workout"}
+        </label>
+        {saveTemplate && (
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="template-name">Workout name</label>
+            <input
+              id="template-name"
+              placeholder="e.g. Push Day, Leg Day"
+              maxLength={40}
+              value={templateName}
+              onChange={(e) => setTemplateName(e.target.value)}
+            />
+            <p className="hint" style={{ marginBottom: 0 }}>
+              {updatingExisting
+                ? "This replaces the saved version with today's exercises and numbers."
+                : "Next time, pick it under “Start from a saved workout” and just adjust the weights."}
+            </p>
+          </div>
+        )}
+      </section>
+
       {state.error && <p className="error" role="alert">{state.error}</p>}
-      <button type="submit" className="primary full" disabled={pending || blocks.length === 0}>
+      <button
+        type="submit"
+        className="primary full"
+        disabled={pending || blocks.length === 0 || (saveTemplate && !templateName.trim())}
+      >
         {pending ? "Saving…" : "Save workout"}
       </button>
     </form>

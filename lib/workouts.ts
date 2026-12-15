@@ -75,3 +75,26 @@ export function exerciseOrder(sets: SetRow[]): string[] {
 export function volume(sets: SetRow[]): number {
   return sets.reduce((sum, s) => sum + s.reps * s.weight_lb, 0);
 }
+
+export type TemplateExercise = { exercise_id: string; sets: { reps: number; weight: number }[] };
+export type Template = { id: string; name: string; exercises: TemplateExercise[]; updated_at: string };
+
+/** The user's saved workouts, most recently used first. Returns [] if the table isn't set up yet. */
+export async function loadTemplates(supabase: SupabaseClient): Promise<Template[]> {
+  const { data, error } = await supabase
+    .from("workout_templates")
+    .select("id, name, exercises, updated_at")
+    .order("updated_at", { ascending: false });
+  if (error) return [];
+  return (data ?? []) as Template[];
+}
+
+// Exercises usually done with a dumbbell in each hand, even though "dumbbell" isn't in the name.
+const DUMBBELL_BY_DEFAULT = new Set(["lateral raise", "hammer curl"]);
+
+/** True when the weight should be entered per dumbbell (one hand), not the total. */
+export function isDumbbell(name: string | undefined): boolean {
+  if (!name) return false;
+  const n = name.toLowerCase();
+  return /\bdumb+ell|\bdb\b/.test(n) || DUMBBELL_BY_DEFAULT.has(n);
+}

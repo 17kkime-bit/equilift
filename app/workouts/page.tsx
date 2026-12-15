@@ -3,9 +3,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { formatDay } from "@/lib/dates";
-import { bestPerExercise, exerciseOrder, loadHistory, volume } from "@/lib/workouts";
+import { bestPerExercise, exerciseOrder, isDumbbell, loadHistory, loadTemplates, volume, type Template } from "@/lib/workouts";
 import { ProgressChart } from "../components/progress-chart";
-import { deleteWorkout } from "./actions";
+import { deleteTemplate, deleteWorkout } from "./actions";
 
 export const metadata: Metadata = { title: "Workouts · Equilift" };
 
@@ -32,16 +32,22 @@ async function WorkoutsContent({ searchParams }: { searchParams: PageProps<"/wor
   const saved = typeof params.saved === "string" ? params.saved : undefined;
   const chosen = typeof params.exercise === "string" ? params.exercise : undefined;
 
+  const templateSaved = typeof params.template === "string" ? params.template : undefined;
+  const templateError = params.template_error === "1";
+
   const supabase = await createClient();
-  const { exercises, workouts, prs } = await loadHistory(supabase);
+  const [{ exercises, workouts, prs }, templates] = await Promise.all([loadHistory(supabase), loadTemplates(supabase)]);
   const name = (id: string) => exercises.get(id)?.name ?? "Exercise";
 
   if (workouts.length === 0) {
     return (
+      <>
+      <SavedWorkouts templates={templates} name={name} />
       <section className="card">
         <p style={{ marginTop: 0 }}>No workouts yet. Log your first one to start tracking progress.</p>
         <Link href="/workouts/new" className="button primary">Log your first workout</Link>
       </section>
+      </>
     );
   }
 
@@ -67,6 +73,8 @@ async function WorkoutsContent({ searchParams }: { searchParams: PageProps<"/wor
       {savedWorkout && (
         <div className="success" role="status">
           <strong>Workout saved!</strong>
+          {templateSaved && <div>💾 Saved as “{templateSaved}” for next time.</div>}
+          {templateError && <div>The workout saved, but it couldn't be saved as a reusable workout.</div>}
           {savedPrs.length > 0 && (
             <div>🏆 New PR{savedPrs.length > 1 ? "s" : ""}: {savedPrs.map(name).join(", ")}</div>
           )}
@@ -76,6 +84,8 @@ async function WorkoutsContent({ searchParams }: { searchParams: PageProps<"/wor
           </div>
         </div>
       )}
+
+      <SavedWorkouts templates={templates} name={name} />
 
       <section className="card">
         <div className="card-head">
@@ -105,6 +115,7 @@ async function WorkoutsContent({ searchParams }: { searchParams: PageProps<"/wor
                   return (
                     <div className="meta" key={id}>
                       {name(id)}: {sets.map((s) => `${s.reps}×${s.weight_lb}`).join(", ")}
+                      {isDumbbell(name(id)) ? " (each dumbbell)" : ""}
                       {prs.has(`${w.id}:${id}`) && <span className="badge">PR</span>}
                     </div>
                   );
@@ -122,5 +133,35 @@ async function WorkoutsContent({ searchParams }: { searchParams: PageProps<"/wor
         </ul>
       </section>
     </>
+  );
+}
+
+function SavedWorkouts({ templates, name }: { templates: Template[]; name: (id: string) => string }) {
+  if (templates.length === 0) return null;
+  return (
+    <section className="card">
+      <h2>Saved workouts</h2>
+      <ul className="list">
+        {templates.map((t) => (
+          <li key={t.id}>
+            <div className="grow">
+              <div className="title">{t.name}</div>
+              <div className="meta">
+                {t.exercises.map((ex) => `${name(ex.exercise_id)} (${ex.sets.length} set${ex.sets.length === 1 ? "" : "s"})`).join(" · ")}
+              </div>
+            </div>
+            <Link href={`/workouts/new?template=${t.id}`} className="button small primary">
+              Start
+            </Link>
+            <form action={deleteTemplate} className="inline">
+              <input type="hidden" name="id" value={t.id} />
+              <button type="submit" className="link small" aria-label={`Delete saved workout ${t.name}`}>
+                Delete
+              </button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

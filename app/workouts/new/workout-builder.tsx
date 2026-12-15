@@ -221,7 +221,7 @@ export function WorkoutBuilder({
               </div>
               {prevC && (
                 <p className="hint" style={{ marginTop: -6, marginBottom: 10 }}>
-                  Last time ({prevC.date}): {formatCardio(ex?.name, { minutes: 0, ...prevC.entry })}
+                  Last time ({prevC.date}): {formatCardio(ex?.name, prevC.entry)}
                 </p>
               )}
               {spec.inclineToggle && (

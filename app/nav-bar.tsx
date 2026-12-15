@@ -3,13 +3,14 @@ import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "./login/actions";
 import { ThemeToggle } from "./theme-toggle";
+import { LogoMark } from "./components/logo";
 
 export function NavBar() {
   return (
     <nav className="nav">
       <div className="nav-inner">
-        <Link href="/" className="nav-brand">
-          Equilift
+        <Link href="/" className="nav-brand" aria-label="Equilift home">
+          Equilift <LogoMark size={20} />
         </Link>
         <Suspense fallback={<NavActions loggedIn={false} />}>
           <UserNav />

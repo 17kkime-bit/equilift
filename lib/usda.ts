@@ -96,11 +96,19 @@ function score(name: string, query: string) {
  * Cached for a day per (query, brands) so repeat searches are instant and
  * don't use up the API's hourly limit. Errors are thrown, so they are never cached.
  */
-export async function searchUsda(query: string, brands: boolean): Promise<FoodResult[]> {
+export async function searchUsda(
+  query: string,
+  brands: boolean,
+): Promise<{ results: FoodResult[]; error?: undefined } | { results?: undefined; error: string }> {
   "use cache";
-  cacheLife("days");
+  // Problems are returned, not thrown: in production Next.js hides the message of an error
+  // thrown from a cached function. They are only remembered for about a minute.
+  const fail = (error: string) => {
+    cacheLife("seconds");
+    return { error };
+  };
 
-  const key = process.env.USDA_API_KEY || "DEMO_KEY";
+  const key = process.env.USDA_API_KEY?.trim() || "DEMO_KEY";
   // Built with encodeURIComponent on purpose: USDA rejects "%28FNDDS%29", and
   // encodeURIComponent leaves the parentheses in "Survey (FNDDS)" as they are.
   const params = {
@@ -115,10 +123,22 @@ export async function searchUsda(query: string, brands: boolean): Promise<FoodRe
       .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
       .join("&");
 
-  const res = await fetch(url, { cache: "no-store" });
-  if (res.status === 429) throw new Error("The food database is busy (too many searches this hour). Try again later.");
-  if (!res.ok) throw new Error(`Food search failed (${res.status}).`);
-  const data = (await res.json()) as { foods?: RawFood[] };
+  let res: Response;
+  try {
+    res = await fetch(url, { cache: "no-store" });
+  } catch {
+    return fail("Couldn't reach the food database. Check your connection and try again.");
+  }
+  if (res.status === 429) return fail("The food database is busy (too many searches this hour). Try again later.");
+  if (res.status === 401 || res.status === 403) return fail("The food database rejected the app's API key. (Check USDA_API_KEY in Vercel.)");
+  if (!res.ok) return fail(`Food search failed (USDA error ${res.status}). Try again in a minute.`);
+  let data: { foods?: RawFood[] };
+  try {
+    data = (await res.json()) as { foods?: RawFood[] };
+  } catch {
+    return fail("The food database sent back something unexpected. Try again in a minute.");
+  }
+  cacheLife("days");
 
   const seen = new Set<string>();
   const results: (FoodResult & { score: number })[] = [];
@@ -146,8 +166,10 @@ export async function searchUsda(query: string, brands: boolean): Promise<FoodRe
       score: score(name, query),
     });
   }
-  return results
-    .sort((a, b) => a.score - b.score)
-    .slice(0, 15)
-    .map(({ score: _score, ...food }) => food);
+  return {
+    results: results
+      .sort((a, b) => a.score - b.score)
+      .slice(0, 15)
+      .map(({ score: _score, ...food }) => food),
+  };
 }

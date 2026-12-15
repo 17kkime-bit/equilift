@@ -12,9 +12,10 @@ export async function searchFoods(query: string, brands = false): Promise<{ resu
   const q = query.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 80);
   if (q.length < 2) return { error: "Type at least 2 letters." };
   try {
-    return { results: await searchUsda(q, brands) };
+    return await searchUsda(q, brands);
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Food search failed." };
+    console.error("searchFoods failed", e);
+    return { error: "Food search failed. Try again in a minute." };
   }
 }
 

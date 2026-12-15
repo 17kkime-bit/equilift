@@ -26,7 +26,7 @@ type RawFood = {
 };
 
 const PROTEIN = 1003, FAT = 1004, CARBS = 1005, ENERGY = 1008, ENERGY_ATWATER = [2047, 2048];
-const GENERIC_TYPES = "Survey (FNDDS),Foundation,SR Legacy";
+const GENERIC_TYPES = ["Survey (FNDDS)", "Foundation", "SR Legacy"];
 
 function nutrient(list: RawNutrient[], ...ids: number[]): number | undefined {
   for (const id of ids) {
@@ -94,7 +94,7 @@ function score(name: string, query: string) {
 /**
  * Searches USDA and returns tidy, de-duplicated results, best matches first.
  * Cached for a day per (query, brands) so repeat searches are instant and
- * don't use up the API's hourly limit. Errors are thrown, so they are never cached.
+ * don't use up the API's hourly limit. Failures are only kept for about a minute.
  */
 export async function searchUsda(
   query: string,
@@ -109,25 +109,29 @@ export async function searchUsda(
   };
 
   const key = process.env.USDA_API_KEY?.trim() || "DEMO_KEY";
-  // Built with encodeURIComponent on purpose: USDA rejects "%28FNDDS%29", and
-  // encodeURIComponent leaves the parentheses in "Survey (FNDDS)" as they are.
-  const params = {
-    api_key: key,
+  // Sent as a JSON body (USDA's POST search), so the food categories never have to be
+  // squeezed into the web address, where their parentheses and commas caused 400 errors.
+  const url = `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(key)}`;
+  const body = {
     query,
-    pageSize: brands ? "25" : "50",
-    dataType: brands ? "Branded" : GENERIC_TYPES,
+    pageSize: brands ? 25 : 50,
+    dataType: brands ? ["Branded"] : GENERIC_TYPES,
   };
-  const url =
-    "https://api.nal.usda.gov/fdc/v1/foods/search?" +
-    Object.entries(params)
-      .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
-      .join("&");
 
   let res: Response;
   try {
-    res = await fetch(url, { cache: "no-store" });
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
   } catch {
     return fail("Couldn't reach the food database. Check your connection and try again.");
+  }
+  if (!res.ok) {
+    // Shows up in Vercel's logs; the key is never part of the logged text.
+    console.error("USDA search failed", res.status, (await res.text().catch(() => "")).slice(0, 300));
   }
   if (res.status === 429) return fail("The food database is busy (too many searches this hour). Try again later.");
   if (res.status === 401 || res.status === 403) return fail("The food database rejected the app's API key. (Check USDA_API_KEY in Vercel.)");

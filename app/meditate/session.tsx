@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
 import { MEDITATION_TYPES, type MeditationType } from "@/lib/fitness";
 import { saveSession } from "./actions";
 
@@ -64,6 +64,64 @@ const PROMPTS: Record<MeditationType, string[]> = {
 
 type Phase = "setup" | "running" | "rate" | "done";
 
+// Each session type gets its own color for the breathing flower.
+const SESSION_COLORS: Record<MeditationType, string> = {
+  breathing: "#14b8a6",
+  body_scan: "#8b7cf6",
+  recovery: "#e2617a",
+  sleep: "#5b6ee8",
+};
+
+/**
+ * Six overlapping petals that open as you breathe in and close as you breathe out,
+ * with a ring around them that fills up over the whole session.
+ */
+function BreathFlower({
+  b = 0,
+  progress,
+  rippleKey,
+  idle = false,
+  children,
+}: {
+  b?: number;
+  progress: number;
+  rippleKey: string | null;
+  idle?: boolean;
+  children?: ReactNode;
+}) {
+  const r = 124;
+  const circumference = 2 * Math.PI * r;
+  return (
+    <div
+      className={`flower-wrap${idle ? " idle" : ""}`}
+      style={idle ? undefined : ({ "--b": b } as CSSProperties)}
+      aria-hidden={idle || undefined}
+    >
+      {!idle && (
+        <svg className="flower-ring" viewBox="0 0 260 260" aria-hidden="true">
+          <circle className="track" cx="130" cy="130" r={r} />
+          <circle
+            className="prog"
+            cx="130"
+            cy="130"
+            r={r}
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference * (1 - Math.min(1, progress))}
+          />
+        </svg>
+      )}
+      <div className="flower-glow" />
+      {rippleKey && <div key={rippleKey} className="ripple" />}
+      <div className="flower">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="petal" style={{ "--i": i } as CSSProperties} />
+        ))}
+      </div>
+      {children && <div className="flower-center">{children}</div>}
+    </div>
+  );
+}
+
 function Scale({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
   return (
     <div className="field">
@@ -98,16 +156,20 @@ export function MeditationSession({ initialType, initialMinutes }: { initialType
   useEffect(() => {
     if (phase !== "running" || paused) return;
     startRef.current = Date.now();
-    const id = setInterval(() => {
+    // Runs every animation frame so the breathing flower moves smoothly and stops exactly when paused.
+    let raf = 0;
+    const tick = () => {
       const e = carriedRef.current + Date.now() - startRef.current;
       setElapsed(e);
       if (e >= total) {
-        clearInterval(id);
         setPhase("rate");
+        return;
       }
-    }, 200);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
     return () => {
-      clearInterval(id);
+      cancelAnimationFrame(raf);
       carriedRef.current += Date.now() - startRef.current;
     };
   }, [phase, paused, total]);
@@ -152,6 +214,9 @@ export function MeditationSession({ initialType, initialMinutes }: { initialType
             ))}
           </div>
         </div>
+        <div className="breath-preview" style={{ "--petal": SESSION_COLORS[type] } as CSSProperties}>
+          <BreathFlower idle progress={0} rippleKey={null} />
+        </div>
         <Scale label="How stressed do you feel right now?" value={before} onChange={setBefore} />
         <button type="button" className="primary full" disabled={!before} onClick={start}>
           Begin
@@ -162,32 +227,44 @@ export function MeditationSession({ initialType, initialMinutes }: { initialType
 
   if (phase === "running") {
     const pattern = PATTERNS[type];
-    const cycle = pattern.reduce((s, p) => s + p.secs, 0) * 1000;
+    const cycle = pattern.reduce((sum, p) => sum + p.secs, 0) * 1000;
+    const cycleCount = Math.floor(elapsed / cycle);
     let t = elapsed % cycle;
-    let current = pattern[0];
-    for (const p of pattern) {
-      if (t < p.secs * 1000) { current = p; break; }
-      t -= p.secs * 1000;
+    let index = 0;
+    for (let i = 0; i < pattern.length; i++) {
+      if (t < pattern[i].secs * 1000) { index = i; break; }
+      t -= pattern[i].secs * 1000;
     }
+    const current = pattern[index];
+    const progressInPhase = Math.min(1, t / (current.secs * 1000));
+    const eased = 0.5 - 0.5 * Math.cos(Math.PI * progressInPhase);
+    // b = how "full" the breath is, from 0 (empty) to 1 (full).
+    const b = current.label === "Breathe in" ? eased : current.label === "Breathe out" ? 1 - eased : current.grow ? 1 : 0;
+    const phaseSecsLeft = Math.max(1, Math.ceil(current.secs - t / 1000));
     const prompts = PROMPTS[type];
     const prompt = prompts[Math.min(prompts.length - 1, Math.floor((elapsed / total) * prompts.length))];
     const left = Math.max(0, Math.ceil((total - elapsed) / 1000));
 
     return (
-      <section className="card">
-        <div className="breath-wrap">
-          <div
-            className={`breath${current.grow ? " in" : ""}`}
-            style={{ transitionDuration: `${current.secs}s` }}
-            aria-hidden="true"
-          />
-          <div className="breath-phase" aria-live="polite">{paused ? "Paused" : current.label}</div>
-          <div className="timer">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</div>
-          <p className="prompt">{prompt}</p>
-          <div className="chips">
-            <button type="button" onClick={() => setPaused((p) => !p)}>{paused ? "Resume" : "Pause"}</button>
-            <button type="button" onClick={() => setPhase("rate")}>Finish early</button>
-          </div>
+      <section className="card breath-card" style={{ "--petal": SESSION_COLORS[type] } as CSSProperties}>
+        <BreathFlower b={b} progress={elapsed / total} rippleKey={current.label === "Breathe in" ? `${cycleCount}-${index}` : null}>
+          <div className="phase">{paused ? "Paused" : current.label}</div>
+          {!paused && <div className="count">{phaseSecsLeft}</div>}
+        </BreathFlower>
+        <div className="breath-steps" aria-hidden="true">
+          {pattern.map((p, i) => (
+            <span key={i} className={i === index ? "active" : ""}>
+              {(([w]) => w.toUpperCase())(p.label.replace("Breathe ", ""))}{p.label.replace("Breathe ", "").slice(1)} {p.secs}s
+            </span>
+          ))}
+        </div>
+        <div className="timer" aria-label={`${Math.floor(left / 60)} minutes ${left % 60} seconds left`}>
+          {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+        </div>
+        <p className="prompt" aria-live="polite">{prompt}</p>
+        <div className="chips" style={{ justifyContent: "center" }}>
+          <button type="button" onClick={() => setPaused((p) => !p)}>{paused ? "Resume" : "Pause"}</button>
+          <button type="button" onClick={() => setPhase("rate")}>Finish early</button>
         </div>
       </section>
     );

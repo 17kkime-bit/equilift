@@ -238,16 +238,56 @@ html, body, .card, input, button { transition: background-color 0.2s, border-col
 .results button .meta { display: block; font-size: 0.8rem; color: var(--muted); }
 .meal-title { margin: 12px 0 4px; font-size: 0.9rem; color: var(--muted); }
 
-/* Meditation */
-.breath-wrap { display: flex; flex-direction: column; align-items: center; padding: 10px 0 6px; }
-.breath {
-  width: 180px; height: 180px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--calm) 55%, white), var(--calm));
-  transform: scale(0.55); opacity: 0.85;
-  transition-property: transform; transition-timing-function: ease-in-out;
+/* Meditation: breathing flower */
+@property --b { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+.breath-card { display: flex; flex-direction: column; align-items: center; }
+.flower-wrap { position: relative; width: 260px; height: 260px; margin: 4px auto 14px; }
+.flower-ring { position: absolute; inset: 0; transform: rotate(-90deg); }
+.flower-ring circle { fill: none; stroke-width: 5; }
+.flower-ring .track { stroke: var(--track); }
+.flower-ring .prog { stroke: var(--petal); stroke-linecap: round; }
+.flower-glow {
+  position: absolute; inset: 22px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--petal) 45%, transparent) 0%, transparent 68%);
+  transform: scale(calc(0.55 + var(--b) * 0.55)); opacity: calc(0.35 + var(--b) * 0.65);
 }
-.breath.in { transform: scale(1); }
-.breath-phase { margin-top: 14px; font-size: 1.2rem; font-weight: 700; color: var(--calm); }
+.flower { position: absolute; inset: 0; transform: rotate(calc(var(--b) * 60deg)); }
+.petal {
+  position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px;
+  border-radius: 50%; background: var(--petal); opacity: 0.34;
+  transform: rotate(calc(var(--i) * 60deg)) translateY(calc(var(--b) * -46px)) scale(calc(0.5 + var(--b) * 0.5));
+}
+.flower-center {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  pointer-events: none; text-shadow: 0 1px 6px var(--card);
+}
+.flower-center .phase { font-weight: 700; font-size: 1.05rem; }
+.flower-center .count { font-size: 2.1rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ripple {
+  position: absolute; inset: 70px; border-radius: 50%; border: 2px solid var(--petal);
+  animation: ripple 2.6s ease-out forwards; pointer-events: none;
+}
+@keyframes ripple { from { transform: scale(0.6); opacity: 0.8; } to { transform: scale(1.65); opacity: 0; } }
+
+.breath-steps { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 8px; }
+.breath-steps span {
+  padding: 3px 10px; border-radius: 999px; background: var(--track); color: var(--muted);
+  font-size: 0.78rem; font-weight: 600; transition: background-color 0.3s, color 0.3s;
+}
+.breath-steps span.active { background: var(--petal); color: #ffffff; }
+
+/* Small looping preview on the setup screen */
+.breath-preview { height: 150px; display: flex; justify-content: center; align-items: center; overflow: visible; margin: -4px 0 6px; }
+.breath-preview .flower-wrap { transform: scale(0.55); margin: 0; flex-shrink: 0; }
+.flower-wrap.idle { animation: idle-breathe 8s ease-in-out infinite; }
+@keyframes idle-breathe { 0%, 100% { --b: 0; } 45%, 55% { --b: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .flower-wrap.idle { animation: none; --b: 0.6; }
+  .ripple { display: none; }
+}
+
 .timer { font-size: 2.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .prompt { text-align: center; min-height: 3em; color: var(--muted); margin: 6px 0 12px; }
 .scale { display: flex; gap: 6px; }

@@ -5,7 +5,8 @@ import { addDays, formatDay, todayISO } from "@/lib/dates";
 import { streakDays } from "@/lib/fitness";
 import { buildInsights, type DayFood } from "@/lib/insights";
 import { getProfile, profileTargets } from "@/lib/profile";
-import { exerciseOrder, loadHistory, volume } from "@/lib/workouts";
+import { cardioMinutes, exerciseOrder, loadHistory, volume } from "@/lib/workouts";
+import { formatCardio } from "@/lib/cardio";
 import { MacroRings, sumTotals } from "./components/macro-rings";
 
 export default function TodayPage({ searchParams }: PageProps<"/">) {
@@ -123,6 +124,18 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searc
                 );
               }),
             )}
+            {todayWorkouts.flatMap((w) =>
+              w.cardio.map((c) => (
+                <li key={c.id}>
+                  <div className="grow">
+                    <div className="title">
+                      {name(c.exercise_id)} <span className="badge cardio-badge">Cardio</span>
+                    </div>
+                    <div className="meta">{formatCardio(name(c.exercise_id), c)}</div>
+                  </div>
+                </li>
+              )),
+            )}
           </ul>
         )}
       </section>
@@ -144,8 +157,9 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searc
 
       <section className="card">
         <h2>This week</h2>
-        <div className="stats" style={{ marginBottom: 12 }}>
+        <div className="stats" style={{ marginBottom: 12, gridTemplateColumns: "repeat(4, 1fr)" }}>
           <div className="stat"><strong>{thisWeek.length}</strong><span>workouts</span></div>
+          <div className="stat"><strong>{Math.round(cardioMinutes(thisWeek))}</strong><span>cardio min</span></div>
           <div className="stat"><strong>{avgCalories || "–"}</strong><span>avg calories</span></div>
           <div className="stat"><strong>{Math.round(weekMeds.reduce((s, m) => s + m.minutes, 0))}</strong><span>meditation min</span></div>
         </div>

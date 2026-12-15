@@ -2,24 +2,42 @@
 
 import { useActionState, useState } from "react";
 import { epley } from "@/lib/fitness";
-import { isDumbbell, type Exercise, type Template } from "@/lib/workouts";
+import { cardioSpec, formatCardio } from "@/lib/cardio";
+import { isDumbbell, type Exercise, type Template, type TemplateCardio } from "@/lib/workouts";
 import { addExercise, saveWorkout } from "../actions";
 
 export type LastSession = { date: string; sets: { reps: number; weight: number }[] };
 type SetInput = { reps: string; weight: string };
-type Block = { exerciseId: string; sets: SetInput[] };
+export type LastCardio = { date: string; entry: TemplateCardio };
+type CardioInput = { minutes: string; distance: string; speed: string; incline: string; level: string; inclineOn: boolean };
+/** A strength block has sets; a cardio block has one cardio entry instead. */
+type Block = { exerciseId: string; sets: SetInput[]; cardio?: CardioInput };
 
-const GROUPS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core", "Other"];
+const GROUPS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Cardio", "Core", "Other"];
+
+const str = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
+function cardioInput(c?: TemplateCardio): CardioInput {
+  return {
+    minutes: str(c?.minutes),
+    distance: str(c?.distance),
+    speed: str(c?.speed_mph),
+    incline: str(c?.incline_pct),
+    level: str(c?.level),
+    inclineOn: Boolean(c?.incline_pct),
+  };
+}
 
 export function WorkoutBuilder({
   exercises: initialExercises,
   last,
+  lastCardio,
   today,
   templates,
   startWith,
 }: {
   exercises: Exercise[];
   last: Record<string, LastSession>;
+  lastCardio: Record<string, LastCardio>;
   today: string;
   templates: Template[];
   startWith?: string;
@@ -43,11 +61,15 @@ export function WorkoutBuilder({
   function templateBlocks(t: Template): Block[] {
     const known = new Set(initialExercises.map((e) => e.id));
     return t.exercises
-      .filter((ex) => known.has(ex.exercise_id) && ex.sets.length > 0)
-      .map((ex) => ({
-        exerciseId: ex.exercise_id,
-        sets: ex.sets.map((st) => ({ reps: String(st.reps), weight: String(st.weight) })),
-      }));
+      .filter((ex) => known.has(ex.exercise_id) && (ex.cardio || ex.sets.length > 0))
+      .map((ex) =>
+        ex.cardio
+          ? { exerciseId: ex.exercise_id, sets: [], cardio: cardioInput(ex.cardio) }
+          : {
+              exerciseId: ex.exercise_id,
+              sets: ex.sets.map((st) => ({ reps: String(st.reps), weight: String(st.weight) })),
+            },
+      );
   }
 
   function startFrom(t: Template) {
@@ -58,8 +80,13 @@ export function WorkoutBuilder({
     setLoadedFrom(t.name);
   }
 
-  function addBlock(exerciseId: string) {
+  function addBlock(exerciseId: string, list: Exercise[] = exercises) {
     if (!exerciseId) return;
+    if (list.find((e) => e.id === exerciseId)?.kind === "cardio") {
+      setBlocks((b) => [...b, { exerciseId, sets: [], cardio: cardioInput(lastCardio[exerciseId]?.entry) }]);
+      setPicker("");
+      return;
+    }
     const prev = last[exerciseId];
     const sets = prev
       ? prev.sets.map((s) => ({ reps: String(s.reps), weight: String(s.weight) }))
@@ -86,8 +113,12 @@ export function WorkoutBuilder({
     setBlocks((b) =>
       b
         .map((blk, i) => (i !== bi ? blk : { ...blk, sets: blk.sets.filter((_, j) => j !== si) }))
-        .filter((blk) => blk.sets.length > 0),
+        .filter((blk) => blk.cardio || blk.sets.length > 0),
     );
+  }
+
+  function updateCardio(bi: number, patch: Partial<CardioInput>) {
+    setBlocks((b) => b.map((blk, i) => (i !== bi || !blk.cardio ? blk : { ...blk, cardio: { ...blk.cardio, ...patch } })));
   }
 
   async function createCustom() {
@@ -98,16 +129,31 @@ export function WorkoutBuilder({
     }
     if ("exercise" in result && result.exercise) {
       const ex = result.exercise as Exercise;
-      setExercises((list) => [...list, ex].sort((a, b) => a.name.localeCompare(b.name)));
+      const next = [...exercises, ex].sort((a, b) => a.name.localeCompare(b.name));
+      setExercises(next);
       setCustom({ open: false, name: "", group: "Other", error: "" });
-      addBlock(ex.id);
+      addBlock(ex.id, next);
     }
   }
 
   const payload = JSON.stringify({
     performed_on: date,
     notes,
-    exercises: blocks.map((b) => ({ exercise_id: b.exerciseId, sets: b.sets })),
+    exercises: blocks.map((b) =>
+      b.cardio
+        ? {
+            exercise_id: b.exerciseId,
+            sets: [],
+            cardio: {
+              minutes: b.cardio.minutes,
+              distance: b.cardio.distance,
+              speed_mph: b.cardio.speed,
+              incline_pct: b.cardio.inclineOn ? b.cardio.incline : "0",
+              level: b.cardio.level,
+            },
+          }
+        : { exercise_id: b.exerciseId, sets: b.sets },
+    ),
     template_name: saveTemplate ? templateName.trim() : undefined,
   });
   const updatingExisting =
@@ -135,7 +181,7 @@ export function WorkoutBuilder({
           </div>
           {loadedFrom && (
             <p className="hint" style={{ marginBottom: 0 }}>
-              Loaded “{loadedFrom}” with your numbers from last time. Change only the weights or reps that are different today.
+              Loaded “{loadedFrom}” with your numbers from last time. Change only what's different today.
             </p>
           )}
         </section>
@@ -150,6 +196,83 @@ export function WorkoutBuilder({
 
       {blocks.map((blk, bi) => {
         const ex = byId.get(blk.exerciseId);
+        if (blk.cardio) {
+          const c = blk.cardio;
+          const spec = cardioSpec(ex?.name);
+          const prevC = lastCardio[blk.exerciseId];
+          const preview = Number(c.minutes) > 0
+            ? formatCardio(ex?.name, {
+                minutes: Number(c.minutes),
+                distance: Number(c.distance) || null,
+                speed_mph: Number(c.speed) || null,
+                incline_pct: c.inclineOn ? Number(c.incline) || null : null,
+                level: Number(c.level) || null,
+              })
+            : null;
+          return (
+            <section className="card" key={bi}>
+              <div className="card-head">
+                <h2>
+                  {ex?.name ?? "Cardio"} <span className="badge cardio-badge">Cardio</span>
+                </h2>
+                <button type="button" className="link small" onClick={() => setBlocks((b) => b.filter((_, i) => i !== bi))}>
+                  Remove
+                </button>
+              </div>
+              {prevC && (
+                <p className="hint" style={{ marginTop: -6, marginBottom: 10 }}>
+                  Last time ({prevC.date}): {formatCardio(ex?.name, { minutes: 0, ...prevC.entry })}
+                </p>
+              )}
+              {spec.inclineToggle && (
+                <div className="chips" style={{ marginBottom: 12 }} role="group" aria-label="Treadmill setting">
+                  <button type="button" className={!c.inclineOn ? "active" : ""} onClick={() => updateCardio(bi, { inclineOn: false })}>
+                    Flat
+                  </button>
+                  <button type="button" className={c.inclineOn ? "active" : ""} onClick={() => updateCardio(bi, { inclineOn: true })}>
+                    Incline
+                  </button>
+                </div>
+              )}
+              <div className="cardio-grid">
+                <div>
+                  <label htmlFor={`min-${bi}`}>Minutes</label>
+                  <input id={`min-${bi}`} type="number" inputMode="decimal" min={1} max={600} step="any"
+                    value={c.minutes} onChange={(e) => updateCardio(bi, { minutes: e.target.value })} />
+                </div>
+                {spec.fields.includes("distance") && (
+                  <div>
+                    <label htmlFor={`dist-${bi}`}>Distance ({spec.unit === "yd" ? "yards" : "miles"})</label>
+                    <input id={`dist-${bi}`} type="number" inputMode="decimal" min={0} step="any" placeholder="optional"
+                      value={c.distance} onChange={(e) => updateCardio(bi, { distance: e.target.value })} />
+                  </div>
+                )}
+                {spec.fields.includes("speed") && (
+                  <div>
+                    <label htmlFor={`speed-${bi}`}>Speed (mph)</label>
+                    <input id={`speed-${bi}`} type="number" inputMode="decimal" min={0} max={30} step="0.1" placeholder="e.g. 3.0"
+                      value={c.speed} onChange={(e) => updateCardio(bi, { speed: e.target.value })} />
+                  </div>
+                )}
+                {spec.fields.includes("incline") && c.inclineOn && (
+                  <div>
+                    <label htmlFor={`incline-${bi}`}>Incline (%)</label>
+                    <input id={`incline-${bi}`} type="number" inputMode="decimal" min={0} max={40} step="0.5" placeholder="e.g. 12"
+                      value={c.incline} onChange={(e) => updateCardio(bi, { incline: e.target.value })} />
+                  </div>
+                )}
+                {spec.fields.includes("level") && (
+                  <div>
+                    <label htmlFor={`level-${bi}`}>Level</label>
+                    <input id={`level-${bi}`} type="number" inputMode="numeric" min={1} max={30} step={1} placeholder="1–20"
+                      value={c.level} onChange={(e) => updateCardio(bi, { level: e.target.value })} />
+                  </div>
+                )}
+              </div>
+              {preview && <p className="hint" style={{ marginBottom: 0 }}>{preview}</p>}
+            </section>
+          );
+        }
         const prev = last[blk.exerciseId];
         const perHand = isDumbbell(ex?.name);
         return (

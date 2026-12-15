@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type Exercise = { id: string; name: string; muscle_group: string; user_id: string | null };
+export type Exercise = { id: string; name: string; muscle_group: string; user_id: string | null; kind: "strength" | "cardio" };
 export type SetRow = {
   id: string;
   workout_id: string;
@@ -10,7 +10,24 @@ export type SetRow = {
   weight_lb: number;
   est_1rm: number;
 };
-export type Workout = { id: string; performed_on: string; notes: string | null; created_at: string; sets: SetRow[] };
+export type CardioRow = {
+  id: string;
+  workout_id: string;
+  exercise_id: string;
+  minutes: number;
+  distance: number | null;
+  speed_mph: number | null;
+  incline_pct: number | null;
+  level: number | null;
+};
+export type Workout = {
+  id: string;
+  performed_on: string;
+  notes: string | null;
+  created_at: string;
+  sets: SetRow[];
+  cardio: CardioRow[];
+};
 
 export type History = {
   exercises: Map<string, Exercise>;
@@ -21,17 +38,34 @@ export type History = {
 };
 
 export async function loadExercises(supabase: SupabaseClient): Promise<Exercise[]> {
-  const { data } = await supabase.from("exercises").select("id, name, muscle_group, user_id").order("name");
+  const { data } = await supabase.from("exercises").select("id, name, muscle_group, user_id, kind").order("name");
   return (data ?? []) as Exercise[];
 }
 
 /** Loads every workout and set for the logged-in user and works out which ones were PRs. */
 export async function loadHistory(supabase: SupabaseClient): Promise<History> {
-  const [exercises, w, s] = await Promise.all([
+  const [exercises, w, s, c] = await Promise.all([
     loadExercises(supabase),
     supabase.from("workouts").select("id, performed_on, notes, created_at").order("performed_on").order("created_at"),
     supabase.from("workout_sets").select("id, workout_id, exercise_id, set_number, reps, weight_lb, est_1rm").order("set_number").limit(5000),
+    supabase.from("cardio_entries").select("id, workout_id, exercise_id, minutes, distance, speed_mph, incline_pct, level").limit(5000),
   ]);
+
+  const toNum = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  const cardioByWorkout = new Map<string, CardioRow[]>();
+  for (const raw of (c.data ?? []) as CardioRow[]) {
+    const row: CardioRow = {
+      ...raw,
+      minutes: Number(raw.minutes),
+      distance: toNum(raw.distance),
+      speed_mph: toNum(raw.speed_mph),
+      incline_pct: toNum(raw.incline_pct),
+      level: toNum(raw.level),
+    };
+    const list = cardioByWorkout.get(row.workout_id) ?? [];
+    list.push(row);
+    cardioByWorkout.set(row.workout_id, list);
+  }
 
   const byWorkout = new Map<string, SetRow[]>();
   for (const raw of (s.data ?? []) as SetRow[]) {
@@ -43,6 +77,7 @@ export async function loadHistory(supabase: SupabaseClient): Promise<History> {
   const workouts: Workout[] = ((w.data ?? []) as Omit<Workout, "sets">[]).map((wk) => ({
     ...wk,
     sets: byWorkout.get(wk.id) ?? [],
+    cardio: cardioByWorkout.get(wk.id) ?? [],
   }));
 
   const best = new Map<string, number>();
@@ -76,7 +111,9 @@ export function volume(sets: SetRow[]): number {
   return sets.reduce((sum, s) => sum + s.reps * s.weight_lb, 0);
 }
 
-export type TemplateExercise = { exercise_id: string; sets: { reps: number; weight: number }[] };
+export type TemplateCardio = { minutes: number; distance?: number | null; speed_mph?: number | null; incline_pct?: number | null; level?: number | null };
+/** A strength exercise has sets; a cardio one has a cardio entry instead. */
+export type TemplateExercise = { exercise_id: string; sets: { reps: number; weight: number }[]; cardio?: TemplateCardio };
 export type Template = { id: string; name: string; exercises: TemplateExercise[]; updated_at: string };
 
 /** The user's saved workouts, most recently used first. Returns [] if the table isn't set up yet. */
@@ -97,4 +134,8 @@ export function isDumbbell(name: string | undefined): boolean {
   if (!name) return false;
   const n = name.toLowerCase();
   return /\bdumb+ell|\bdb\b/.test(n) || DUMBBELL_BY_DEFAULT.has(n);
+}
+
+export function cardioMinutes(workouts: Workout[]): number {
+  return workouts.reduce((sum, w) => sum + w.cardio.reduce((m, c) => m + c.minutes, 0), 0);
 }

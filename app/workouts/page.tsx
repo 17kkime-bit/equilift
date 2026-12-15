@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { formatDay } from "@/lib/dates";
 import { bestPerExercise, exerciseOrder, isDumbbell, loadHistory, loadTemplates, volume, type Template } from "@/lib/workouts";
 import { ProgressChart } from "../components/progress-chart";
+import { formatCardio } from "@/lib/cardio";
 import { deleteTemplate, deleteWorkout } from "./actions";
 
 export const metadata: Metadata = { title: "Workouts · Equilift" };
@@ -58,7 +59,7 @@ async function WorkoutsContent({ searchParams }: { searchParams: PageProps<"/wor
   const counts = new Map<string, number>();
   for (const w of workouts) for (const id of exerciseOrder(w.sets)) counts.set(id, (counts.get(id) ?? 0) + 1);
   const logged = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-  const chartExercise = chosen && counts.has(chosen) ? chosen : logged[0];
+  const chartExercise: string | undefined = chosen && counts.has(chosen) ? chosen : logged[0];
   const points = workouts
     .filter((w) => w.sets.some((s) => s.exercise_id === chartExercise))
     .map((w) => ({
@@ -66,7 +67,7 @@ async function WorkoutsContent({ searchParams }: { searchParams: PageProps<"/wor
       value: bestPerExercise(w.sets).get(chartExercise)!,
       pr: prs.has(`${w.id}:${chartExercise}`),
     }));
-  const allTime = Math.max(...points.map((p) => p.value));
+  const allTime = points.length ? Math.max(...points.map((p) => p.value)) : 0;
 
   return (
     <>
@@ -87,6 +88,7 @@ async function WorkoutsContent({ searchParams }: { searchParams: PageProps<"/wor
 
       <SavedWorkouts templates={templates} name={name} />
 
+      {chartExercise && (
       <section className="card">
         <div className="card-head">
           <h2>Progress: {name(chartExercise)}</h2>
@@ -102,6 +104,7 @@ async function WorkoutsContent({ searchParams }: { searchParams: PageProps<"/wor
         </div>
         <p className="hint">Estimated 1RM uses the Epley formula: weight × (1 + reps ÷ 30). Filled dots are PRs.</p>
       </section>
+      )}
 
       <section className="card">
         <h2>Recent workouts</h2>
@@ -120,7 +123,20 @@ async function WorkoutsContent({ searchParams }: { searchParams: PageProps<"/wor
                     </div>
                   );
                 })}
-                <div className="meta">Volume {Math.round(volume(w.sets)).toLocaleString()} lb{w.notes ? ` · ${w.notes}` : ""}</div>
+                {w.cardio.map((c) => (
+                  <div className="meta" key={c.id}>
+                    🏃 {name(c.exercise_id)}: {formatCardio(name(c.exercise_id), c)}
+                  </div>
+                ))}
+                <div className="meta">
+                  {[
+                    w.sets.length ? `Volume ${Math.round(volume(w.sets)).toLocaleString()} lb` : null,
+                    w.cardio.length ? `${Math.round(w.cardio.reduce((m, c) => m + c.minutes, 0))} min cardio` : null,
+                    w.notes,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
               </div>
               <form action={deleteWorkout} className="inline">
                 <input type="hidden" name="id" value={w.id} />
@@ -147,7 +163,13 @@ function SavedWorkouts({ templates, name }: { templates: Template[]; name: (id: 
             <div className="grow">
               <div className="title">{t.name}</div>
               <div className="meta">
-                {t.exercises.map((ex) => `${name(ex.exercise_id)} (${ex.sets.length} set${ex.sets.length === 1 ? "" : "s"})`).join(" · ")}
+                {t.exercises
+                  .map((ex) =>
+                    ex.cardio
+                      ? `${name(ex.exercise_id)} (${ex.cardio.minutes} min)`
+                      : `${name(ex.exercise_id)} (${ex.sets.length} set${ex.sets.length === 1 ? "" : "s"})`,
+                  )
+                  .join(" · ")}
               </div>
             </div>
             <Link href={`/workouts/new?template=${t.id}`} className="button small primary">

@@ -341,3 +341,9 @@ html, body, .card, input, button { transition: background-color 0.2s, border-col
 }
 
 .per-hand { display: block; font-size: 0.72rem; font-weight: 500; color: var(--accent); text-transform: none; letter-spacing: 0; }
+
+/* Cardio */
+.cardio-badge { background: color-mix(in srgb, #2b7a9b 18%, transparent); color: #2b7a9b; vertical-align: middle; }
+[data-theme="dark"] .cardio-badge { color: #6cb8d6; }
+.cardio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.cardio-grid label { display: block; margin-bottom: 4px; }

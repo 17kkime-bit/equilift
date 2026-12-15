@@ -36,7 +36,7 @@ export function ProgressChart({ points }: { points: Point[] }) {
             <title>{`${formatDay(p.date)}: ${p.value} lb${p.pr ? " (PR)" : ""}`}</title>
           </circle>
           {(i % labelEvery === 0 || i === points.length - 1) && (
-            <text x={x(i)} y={H - 8} textAnchor="middle">{formatDay(p.date).split(", ")[1]}</text>
+            <text x={x(i)} y={H - 8} textAnchor={points.length > 1 && i === points.length - 1 ? "end" : i === 0 && points.length > 1 ? "start" : "middle"}>{formatDay(p.date).split(", ")[1]}</text>
           )}
         </g>
       ))}

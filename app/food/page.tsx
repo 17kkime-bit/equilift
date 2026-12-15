@@ -98,7 +98,7 @@ async function FoodContent() {
           return (
             <div key={meal}>
               <h3 className="meal-title">
-                {meal} · {Math.round(t.calories)} cal
+                <span style={{ textTransform: "capitalize" }}>{meal}</span> · {Math.round(t.calories)} cal
               </h3>
               <ul className="list">
                 {items.map((l) => (

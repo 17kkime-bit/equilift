@@ -1,45 +1,56 @@
-/* Light theme (default). Dark theme is applied via data-theme="dark" on <html>. */
+/* WSU colors: crimson #981E32 and gray #5E6A71.
+   Light theme is the default; dark theme is applied via data-theme="dark" on <html>. */
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f3f5f9;
+  --bg: #f3f3f4;
   --card: #ffffff;
   --input-bg: #ffffff;
-  --text: #18202c;
-  --muted: #5c6878;
-  --border: #d8dfe8;
-  --accent: #4f46e5;
+  --text: #1e2124;
+  --muted: #5e6a71;
+  --border: #d9dcdf;
+  --accent: #981e32;
   --on-accent: #ffffff;
-  --accent-soft: #eceafd;
+  --accent-soft: #f6e8eb;
   --danger: #b42318;
-  --lift: #4f46e5;
-  --protein: #e11d48;
-  --carbs: #d97706;
-  --fat: #0891b2;
-  --calm: #0d9488;
+  --lift: #981e32;
+  --protein: #5e6a71;
+  --carbs: #c98a0b;
+  --fat: #2b7a9b;
+  --calm: #0f8a7e;
   --good: #15803d;
-  --track: #e5e9f0;
+  --track: #e6e8ea;
+  --nav-bg: #981e32;
+  --nav-text: #ffffff;
+  --nav-hover: rgba(255, 255, 255, 0.16);
+  --footer-bg: #5e6a71;
+  --footer-text: #ffffff;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e1218;
-  --card: #181e27;
-  --input-bg: #10151c;
-  --text: #e7ecf3;
-  --muted: #97a3b4;
-  --border: #2c3542;
-  --accent: #8b85ff;
-  --on-accent: #120f3a;
-  --accent-soft: #24224a;
+  --bg: #141517;
+  --card: #1f2124;
+  --input-bg: #17181a;
+  --text: #ececee;
+  --muted: #a7b0b6;
+  --border: #363a3f;
+  --accent: #e2617a;
+  --on-accent: #2a0710;
+  --accent-soft: #3a1820;
   --danger: #ff8a80;
-  --lift: #8b85ff;
-  --protein: #fb7185;
-  --carbs: #fbbf24;
-  --fat: #22d3ee;
+  --lift: #e2617a;
+  --protein: #b5bec4;
+  --carbs: #f2b632;
+  --fat: #4fb3d9;
   --calm: #2dd4bf;
   --good: #4ade80;
-  --track: #2a3340;
+  --track: #30343a;
+  --nav-bg: #6e1524;
+  --nav-text: #ffffff;
+  --nav-hover: rgba(255, 255, 255, 0.14);
+  --footer-bg: #2b2f33;
+  --footer-text: #d3d8dc;
 }
 
 * { box-sizing: border-box; }
@@ -136,26 +147,30 @@ html, body, .card, input, button { transition: background-color 0.2s, border-col
 [data-theme="dark"] .theme-toggle .to-dark { display: none; }
 
 /* Navigation */
-.nav { border-bottom: 1px solid var(--border); background: var(--card); position: sticky; top: 0; z-index: 10; }
+.nav { background: var(--nav-bg); color: var(--nav-text); position: sticky; top: 0; z-index: 10; }
 .nav-inner {
   max-width: 640px; margin: 0 auto; padding: 10px 16px;
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
 }
-.nav-brand { font-weight: 800; font-size: 1.15rem; color: var(--accent); text-decoration: none; }
+.nav-brand { font-weight: 800; font-size: 1.15rem; color: var(--nav-text); text-decoration: none; letter-spacing: 0.01em; }
 .nav-links {
   order: 3; width: 100%; display: flex; gap: 4px; overflow-x: auto;
 }
 .nav-links a {
-  color: var(--text); font-weight: 600; text-decoration: none; padding: 6px 10px; border-radius: 8px; white-space: nowrap;
+  color: var(--nav-text); font-weight: 600; text-decoration: none; padding: 6px 10px; border-radius: 8px; white-space: nowrap;
 }
-.nav-links a:hover { background: var(--accent-soft); color: var(--accent); }
+.nav-links a:hover { background: var(--nav-hover); }
+.nav-actions button {
+  background: transparent; color: var(--nav-text); border-color: rgba(255, 255, 255, 0.45);
+}
+.nav-actions button:hover { background: var(--nav-hover); border-color: var(--nav-text); }
 .nav-actions { display: flex; align-items: center; gap: 8px; }
 .nav-actions form { margin: 0; }
 
 /* Footer (project requirement) */
 .footer {
-  text-align: center; color: var(--muted); font-size: 0.875rem;
-  padding: 18px 16px 24px; border-top: 1px solid var(--border); background: var(--card);
+  text-align: center; font-size: 0.875rem;
+  padding: 18px 16px 24px; background: var(--footer-bg); color: var(--footer-text); font-weight: 600;
 }
 
 /* Login tabs */

@@ -231,7 +231,9 @@ html, body, .card, input, button { transition: background-color 0.2s, border-col
 .chart .dot.pr { fill: var(--lift); }
 
 /* Food search */
-.results { max-height: 320px; overflow-y: auto; margin-top: 10px; }
+.results { max-height: 440px; overflow-y: auto; margin-top: 10px; }
+.results-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 10px 0 6px; }
+.results-label:first-child { margin-top: 0; }
 .results button { width: 100%; text-align: left; margin-bottom: 6px; }
 .results button .meta { display: block; font-size: 0.8rem; color: var(--muted); }
 .meal-title { margin: 12px 0 4px; font-size: 0.9rem; color: var(--muted); }

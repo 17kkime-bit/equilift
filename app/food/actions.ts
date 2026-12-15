@@ -7,11 +7,12 @@ import { searchUsda, type FoodResult } from "@/lib/usda";
 
 const MEALS = ["breakfast", "lunch", "dinner", "snack"];
 
-export async function searchFoods(query: string): Promise<{ results?: FoodResult[]; error?: string }> {
-  const q = query.trim().slice(0, 80);
+export async function searchFoods(query: string, brands = false): Promise<{ results?: FoodResult[]; error?: string }> {
+  // Normalize so "Bread", "bread " and "bread" share one cache entry.
+  const q = query.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 80);
   if (q.length < 2) return { error: "Type at least 2 letters." };
   try {
-    return { results: await searchUsda(q) };
+    return { results: await searchUsda(q, brands) };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Food search failed." };
   }
